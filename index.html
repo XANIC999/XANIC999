@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Key panel</title>
+<style>
+  :root { --bg:#eef1f4; --card:#fff; --ink:#17202b; --line:#c9d1da; --accent:#1f5fbf; --bad:#b3261e; color-scheme:light dark; }
+  @media (prefers-color-scheme:dark) { :root { --bg:#141b24; --card:#1d2733; --ink:#e8edf3; --line:#3a4859; --accent:#8db8ff; --bad:#ff8a80; } }
+  body { margin:0 auto; max-width:640px; padding:16px; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui,sans-serif; }
+  input, button { font:inherit; padding:8px 12px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--ink); }
+  button { color:var(--accent); cursor:pointer; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0; }
+  li { list-style:none; background:var(--card); border-left:4px solid var(--accent); padding:12px; margin:8px 0; }
+  li.banned { border-color:var(--bad); }
+  code { display:block; overflow-wrap:anywhere; }
+  ul { padding:0; }
+</style>
+</head>
+<body>
+<h1>Key panel</h1>
+<div class="row" id="login">
+  <input id="pw" type="password" placeholder="Admin password">
+  <button onclick="run('listKeys')">Log in</button>
+</div>
+<div id="panel" hidden>
+  <div class="row">
+    <label>How many <input id="count" type="number" value="1" min="1" max="50"></label>
+    <label>Days valid (0 = forever) <input id="days" type="number" value="30" min="0"></label>
+    <button onclick="run('createKeys', $('count').value, $('days').value)">Create keys</button>
+  </div>
+  <ul id="list"></ul>
+</div>
+<p id="msg" role="status"></p>
+<script>
+function $(id) { return document.getElementById(id); }
+
+// Paste your Apps Script web app URL (ends in /exec)
+var API = 'PASTE_YOUR_WEB_APP_URL_HERE';
+
+function run(name) {
+  var args = [$('pw').value].concat([].slice.call(arguments, 1));
+  $('msg').textContent = 'Working…';
+  fetch(API, { method: 'POST', body: JSON.stringify({ name: name, args: args }) })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (d.error) $('msg').textContent = d.error;
+      else show(d.keys);
+    })
+    .catch(function () {
+      $('msg').textContent = 'Could not reach the API. Check the URL and that access is set to Anyone.';
+    });
+}
+
+function add(parent, tag, content) {
+  var el = document.createElement(tag);
+  el.textContent = content;
+  return parent.appendChild(el);
+}
+
+function show(keys) {
+  $('login').hidden = true;
+  $('panel').hidden = false;
+  $('msg').textContent = keys.length ? '' : 'No keys yet. Create your first one above.';
+  $('list').textContent = '';
+  keys.forEach(function (k) {
+    var li = add($('list'), 'li', '');
+    if (k.banned) li.className = 'banned';
+    add(li, 'code', k.key);
+    add(li, 'div', (k.banned ? 'Banned. ' : '') +
+      (k.expiry ? 'Expires ' + k.expiry : 'Never expires') +
+      (k.hwid ? '. Device: ' + k.hwid : '. Not used yet'));
+    var row = add(li, 'div', '');
+    row.className = 'row';
+    function button(label, fn) { add(row, 'button', label).onclick = fn; }
+    button('Copy', function () { navigator.clipboard.writeText(k.key); });
+    button(k.banned ? 'Unban' : 'Ban', function () {
+      run('changeKey', k.key, k.banned ? 'unban' : 'ban');
+    });
+    button('Reset device', function () { run('changeKey', k.key, 'reset'); });
+    var armed = false;
+    add(row, 'button', 'Delete').onclick = function () {
+      if (armed) return run('changeKey', k.key, 'delete');
+      armed = true;
+      this.textContent = 'Tap again to delete';
+    };
+  });
+}
+</script>
+</body>
+</html>
